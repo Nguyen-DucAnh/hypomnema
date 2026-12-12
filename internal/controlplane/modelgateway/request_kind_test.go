@@ -13,9 +13,10 @@ import (
 )
 
 // Scenario (issue #2661): a usage row tells an agent's turn from a side request, so that a check of the efforts
-// workers were launched with counts their turns only: a client's request that offers its tools is a turn, one that
-// offers none (a title, a compaction's summary) is a side request, on chat, Messages and Responses alike, and the control
-// plane's own call is internal.
+// workers were launched with counts their turns only: a client's request that may use its tools is a turn, one that
+// offers none or bars them with tool_choice "none" (a title, a compaction's summary or handoff, which keeps the
+// live tool list for the prompt cache and bars it, omp compaction.ts) is a side request, on chat, Messages and
+// Responses alike, and the control plane's own call is internal.
 func TestAUsageRowTellsATurnFromASideRequest(t *testing.T) {
 	t.Parallel()
 
