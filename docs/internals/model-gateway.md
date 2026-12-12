@@ -164,10 +164,12 @@ It is the sole reader and writer of the `gateway_*` tables and serves OpenAI-com
   Usage page groups the model breakdown by base model (`base`, `effort` on each by-model group, one group per model and
   effort in every period including 90d/12m), expands to the per-effort split, and shows a dash for no effort; filters
   still take the full id.
-- **Kind of a request (issue #2661).** `gateway_usage.request_kind`: `turn` for a client's request that offers tools
-  and a worker's reported turn, `side` for one that offers none (omp's titles, compaction summaries and first-use
-  thinking probes), `internal` for `Complete()`, empty for older rows and non-chat endpoints. A check of launched vs
-  recorded effort counts `turn` rows only.
+- **Kind of a request (issue #2661).** `gateway_usage.request_kind`: `turn` for a client's request that may use its
+  tools and a worker's reported turn, `side` for one that offers none or bars them with `tool_choice: "none"`
+  (string on chat/Responses, `{"type":"none"}` on Messages; omp's titles, compaction summaries and handoffs,
+  first-use thinking probes), `internal` for `Complete()`, empty for older rows and non-chat endpoints. A check of
+  launched vs recorded effort counts `turn` rows only. A turn run with tools disabled sends no tools and reads
+  `side`; the body carries nothing to tell it from a side request.
 - **A worker's effort ladder (issue #2661).** The node API puts the model's effort levels on the offer
   (`ModelEfforts`, `Service.WorkerEfforts`: the resolved attributes, else OpenCode's live list
   `capabilities.reasoning.effort`, else models.dev's OpenCode Go row). omp's `models.yml` declares them as
