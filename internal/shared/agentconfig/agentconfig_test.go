@@ -85,8 +85,9 @@ func ompModelThinking(t *testing.T, g agentconfig.Gateway) *ompThinking {
 // Scenario (issue #2661): omp is told the effort levels the gateway gives the model, as omp's docs/models.md declares
 // a custom model's thinking, so it clamps a launched level against the model's own ladder rather than one it guesses;
 // a level omp has no name for (none) is left out, which leaves a toggle-only model (hy4: none, high) its one level.
-// A model whose levels are not known, one that does not reason, and one on Messages, whose mode omp reads from the
-// Claude model's generation, get none.
+// A model whose levels are not known or that does not reason gets none. One on Messages keeps the mode omp would
+// pick for a Claude model (anthropic-adaptive) with its known ladder, so omp does not clamp a launched level
+// against a ladder it guesses from the model's id.
 func TestOmpModelsDeclaresTheModelsEfforts(t *testing.T) {
 	t.Parallel()
 
@@ -111,11 +112,18 @@ func TestOmpModelsDeclaresTheModelsEfforts(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, []string{"high"}, got.Efforts, "hy4's one level")
 
+	messages := chat
+	messages.API, messages.Efforts = agentconfig.WireMessages, []string{"low", "medium", "high", "xhigh", "max"}
+	got = ompModelThinking(t, messages)
+	require.NotNil(t, got, "Messages with a known ladder")
+	assert.Equal(t, "anthropic-adaptive", got.Mode)
+	assert.Equal(t, []string{"low", "medium", "high", "xhigh", "max"}, got.Efforts)
+
 	for name, g := range map[string]agentconfig.Gateway{
 		"unknown":          {URL: chat.URL, Model: "m", Reasoning: true},
 		"only none":        {URL: chat.URL, Model: "m", Reasoning: true, Efforts: []string{"none"}},
 		"no reasoning":     {URL: chat.URL, Model: "m", Efforts: chat.Efforts},
-		"Messages' Claude": {URL: chat.URL, Model: "m", Reasoning: true, API: agentconfig.WireMessages, Efforts: chat.Efforts},
+		"Messages unknown": {URL: chat.URL, Model: "m", Reasoning: true, API: agentconfig.WireMessages},
 	} {
 		assert.Nil(t, ompModelThinking(t, g), name)
 	}
