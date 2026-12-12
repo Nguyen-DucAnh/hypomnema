@@ -834,6 +834,7 @@ test("a running Task's row says what it does, and Stop stops it", async ({ page 
   const row = docked.getByRole("button", { name: /^Open Task Add Google login/ })
   await expect(row).toContainText("Bash: go test ./internal/auth/...")
   await expect(row).not.toContainText(/Running \d/)
+  await shot(page, "dock-working")
 
   await docked.getByRole("button", { name: "Stop Task Add Google login to the web client" }).click()
   const ask = page.getByRole("alertdialog")
@@ -843,6 +844,7 @@ test("a running Task's row says what it does, and Stop stops it", async ({ page 
   await expect.poll(() => calls).toContain("POST /tasks/tsk_3/cancel")
   await expect(row).toContainText("Stopping")
   await expect(row).not.toContainText(/Stopping · \d+s/)
+  await shot(page, "dock-stopping")
   await expect(
     docked.getByRole("button", { name: "Stop Task Add Google login to the web client" }),
   ).toHaveCount(0)

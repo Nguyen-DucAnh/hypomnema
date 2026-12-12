@@ -1,3 +1,4 @@
+import { taskState, type DockState } from "@/features/chat/dock-state"
 import type { Card } from "@/features/work/work-state"
 
 // A Bot's workers as its sidebar row lists them (issue #2674), after Orca's Bot sidebar (MIT, Copyright (c) 2026
@@ -61,20 +62,29 @@ export const foldRoom = ["pe-6", "pe-12", "pe-18", "pe-24"] as const
 export type WorkerPage = { shown: Card[]; more: number }
 
 // workerPage is what the list shows after steps presses of "Show more": first up to five active workers and the two
-// newest finished ones (Orca chatsTabWorkers), then eight more a step, in order; more is how many are left.
+// newest finished ones (Orca chatsTabWorkers), then each step adds the next eight of those not shown, so no row
+// shown goes away; the rows keep the list's order, and more is how many are left.
 export function workerPage(workers: readonly Card[], steps: number): WorkerPage {
-  const active = workers.filter((card) => card.column !== "done")
-  const finished = workers.filter((card) => card.column === "done")
-  const first =
-    Math.min(active.length, SIDEBAR_WORKER_CAPS.active) +
-    Math.min(finished.length, SIDEBAR_WORKER_CAPS.finished)
-  const shown =
-    steps === 0
-      ? [
-          ...active.slice(0, SIDEBAR_WORKER_CAPS.active),
-          ...finished.slice(0, SIDEBAR_WORKER_CAPS.finished),
-        ]
-      : workers.slice(0, first + steps * SIDEBAR_WORKER_CAPS.step)
+  const first = new Set([
+    ...workers.filter((card) => card.column !== "done").slice(0, SIDEBAR_WORKER_CAPS.active),
+    ...workers.filter((card) => card.column === "done").slice(0, SIDEBAR_WORKER_CAPS.finished),
+  ])
+  const added = new Set(
+    workers.filter((card) => !first.has(card)).slice(0, steps * SIDEBAR_WORKER_CAPS.step),
+  )
+  const shown = workers.filter((card) => first.has(card) || added.has(card))
 
   return { shown, more: workers.length - shown.length }
+}
+
+// workerState is a worker's state as the Work board places it (work-state.ts columnOf): a review held for the owner
+// waits for him, as the Task panel says (task-panel.tsx statusText), and anything else in the "you" column, a usage
+// limit or a failure only he can mend, keeps its icon but is said to need him, as the fold counts it.
+export function workerState(card: Card): DockState {
+  const stall = card.run.review_stall
+  const held = stall?.waiting_for_owner === true && stall.task_id === card.task.id
+  const state = taskState(card.task, card.question !== undefined || held)
+  if (card.column !== "you" || state.tone === "needs-you") return state
+
+  return { ...state, word: "Needs you", tone: "needs-you" }
 }

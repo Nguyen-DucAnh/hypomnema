@@ -3,13 +3,18 @@ import { ChevronRight, CircleDot, CircleX } from "lucide-react"
 
 import { dockIcons, dockTones } from "@/features/chat/dock-icons"
 import { StopTask } from "@/features/chat/docked-work"
-import { canStop, liveLine, taskState } from "@/features/chat/dock-state"
+import { canStop, liveLine } from "@/features/chat/dock-state"
 import { waitingText } from "@/features/work/waiting"
 import type { Card } from "@/features/work/work-state"
 import { taskTitle } from "@/lib/markdown-text"
 import { cn } from "@/lib/utils"
 
-import { SIDEBAR_WORKER_CAPS, type WorkerCounts, workerPage } from "./sidebar-workers-state"
+import {
+  SIDEBAR_WORKER_CAPS,
+  type WorkerCounts,
+  workerPage,
+  workerState,
+} from "./sidebar-workers-state"
 
 // A Bot's workers under its sidebar row (issue #2674), after Orca's Bot sidebar (MIT, Copyright (c) 2026 Lovecast
 // Inc., https://github.com/stablyai/orca): the row's worker counts are its fold, as the running summary and chevron
@@ -137,7 +142,7 @@ export function SidebarWorkers({
 // shows on hover, never on a touch screen, where the panel has it.
 function WorkerRow({ card }: { card: Card }) {
   const { task, run } = card
-  const state = taskState(task, card.question !== undefined)
+  const state = workerState(card)
   const Icon = dockIcons[state.icon]
   const title = taskTitle(task, 120)
   const live = liveLine(task)
@@ -147,7 +152,8 @@ function WorkerRow({ card }: { card: Card }) {
       : card.queued
         ? (waitingText(task.waiting_reason) ?? state.word)
         : undefined
-  const detail = live ?? waits
+  // What waits on the owner is said before what the worker did last, which a worker that asks keeps.
+  const detail = state.tone === "needs-you" ? state.word : (live ?? waits)
   const label = `Open Task ${title}: ${state.word}${detail && detail !== state.word ? `. ${detail}` : ""}`
   const row =
     "flex min-h-7 w-full min-w-0 flex-1 items-start gap-2 rounded-md px-1.5 py-1 text-left text-xs outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:min-h-9"
@@ -161,9 +167,7 @@ function WorkerRow({ card }: { card: Card }) {
             dir="auto"
             className={cn(
               "truncate",
-              live === undefined && state.tone === "needs-you"
-                ? dockTones[state.tone]
-                : "text-muted-foreground",
+              state.tone === "needs-you" ? dockTones[state.tone] : "text-muted-foreground",
             )}
             title={detail}
           >

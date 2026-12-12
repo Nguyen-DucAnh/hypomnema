@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest"
 import { boardCards } from "@/features/work/work-state"
 import { board, question, run, task } from "@/features/work/fixtures"
 
-import { workerCounts, workerPage, workersByBot } from "./sidebar-workers-state"
+import { workerCounts, workerPage, workersByBot, workerState } from "./sidebar-workers-state"
 
 const at = (minute: number) => `2026-12-12T10:${String(minute).padStart(2, "0")}:00Z`
 
@@ -72,8 +72,65 @@ describe("a Bot's workers in the sidebar", () => {
     const second = workerPage(workers, 1)
     expect(second.shown).toHaveLength(15)
     expect(second.more).toBe(1)
+    expect(second.shown.map((c) => c.task.id)).toEqual(expect.arrayContaining(["d0", "d1"]))
 
     expect(workerPage(workers, 2)).toMatchObject({ more: 0 })
     expect(workerPage(workers, 2).shown).toHaveLength(16)
+  })
+
+  // Scenario (issue #2674, review of #2677): fifteen workers run and two are done. "Show more" adds eight rows and
+  // the two finished ones stay: no row shown goes away.
+  test("Show more keeps every row it showed", () => {
+    const busy = run("run_busy", { bot: "coder", chat_id: "cht_a" })
+    const many = [
+      ...Array.from({ length: 15 }, (_, i) =>
+        task(`r${i}`, busy.id, { status: "running", updated_at: at(40 - i) }),
+      ),
+      ...Array.from({ length: 2 }, (_, i) =>
+        task(`d${i}`, busy.id, { status: "succeeded", updated_at: at(10 - i) }),
+      ),
+    ]
+    const workers = workersByBot(boardCards(board(many, [busy]))).get("coder") ?? []
+
+    const first = workerPage(workers, 0).shown.map((c) => c.task.id)
+    const second = workerPage(workers, 1)
+    expect(second.shown.map((c) => c.task.id)).toEqual([
+      ...Array.from({ length: 13 }, (_, i) => `r${i}`),
+      "d0",
+      "d1",
+    ])
+    expect(second.shown.map((c) => c.task.id)).toEqual(expect.arrayContaining(first))
+    expect(second.more).toBe(2)
+  })
+
+  // Scenario (issue #2674, review of #2677): a worker waits on the owner in ways other than a question. A review
+  // held for him says "Waiting for you", as the Task panel does; a Task waiting on a usage limit, which the fold
+  // counts as needing him, says so instead of "Queued".
+  test("a worker the board puts before the owner says it waits for him", () => {
+    const held = run("run_held", {
+      bot: "coder",
+      chat_id: "cht_a",
+      review_stall: {
+        task_id: "t_review",
+        pull_request: "https://github.com/acme/app/pull/7",
+        verdict: "correct",
+        merge_state: "CLEAN",
+        mergeable: "MERGEABLE",
+        checks: "PASSING",
+        waiting_for_owner: true,
+      },
+    })
+    const review = task("t_review", held.id, { status: "succeeded" })
+    const limited = task("t_limit", held.id, { status: "ready", waiting_reason: "usage_limit" })
+    const workers = workersByBot(boardCards(board([review, limited], [held]))).get("coder") ?? []
+    const states = new Map(workers.map((c) => [c.task.id, workerState(c)]))
+
+    expect(states.get("t_review")).toMatchObject({ word: "Waiting for you", tone: "needs-you" })
+    expect(states.get("t_limit")).toMatchObject({
+      word: "Needs you",
+      tone: "needs-you",
+      icon: "queued",
+    })
+    expect(workerCounts(workers).needsYou).toBe(2)
   })
 })

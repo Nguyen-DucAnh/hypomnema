@@ -100,6 +100,8 @@ export function BotList({ current }: { current?: string }) {
     : undefined
   const unfoldedFor = useRef<string | undefined>(undefined)
   useEffect(() => {
+    // Closing the Task's panel forgets it, so opening the same Task again unfolds its Bot again.
+    if (!openTask) unfoldedFor.current = undefined
     if (!openTask || !openTaskBot || unfoldedFor.current === openTask) return
     unfoldedFor.current = openTask
     showWorkers(openTaskBot)

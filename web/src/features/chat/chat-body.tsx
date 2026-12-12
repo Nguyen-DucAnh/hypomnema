@@ -44,6 +44,8 @@ import { wakeCount } from "./dock-state"
 import { DockedQuestions, DockedRuns } from "./docked-work"
 import { chatDraft, readDraft } from "./drafts"
 import { sentTexts } from "./recall"
+import { useTask } from "@/features/work/use-work"
+
 import { useDockedWork } from "./use-docked-work"
 import { useChatStream } from "./use-chat-stream"
 import { useComposerCatalog } from "./use-composer-triggers"
@@ -107,11 +109,15 @@ export function ChatBody({
       return typeof task === "string" ? task : undefined
     },
   })
+  // The Task is read for its Run, so the strip opens for a Run that has ended too (it is the TaskPanel's read).
+  const openTaskRun = useTask(openTask ?? "", openTask !== undefined).data?.run_id
   const work = useDockedWork(
     chatId,
     wakeCount(view.messages),
     approvals.data?.length ?? 0,
-    openTask,
+    openTask !== undefined && openTaskRun !== undefined
+      ? { task: openTask, run: openTaskRun }
+      : undefined,
   )
   const requests = usePendingConnectionRequests(chatId)
   // Something here waits on the owner: where notifications are offered once (issue #1047).

@@ -103,7 +103,19 @@ const workTask = (id: string, position: number, spec: string, status: string, m:
   ...m,
 })
 const workTasks = [
-  workTask("tsk_ask", 1, "Pick the chart library", "running"),
+  workTask("tsk_ask", 1, "Pick the chart library", "running", {
+    latest_dispatch: {
+      id: "dsp_ask",
+      task_id: "tsk_ask",
+      node_id: "nod_1",
+      status: "running",
+      epoch: 1,
+      created_at: ago(600),
+      updated_at: ago(120),
+      started_at: ago(600),
+      activity: "Read: package.json",
+    },
+  }),
   workTask("tsk_run", 2, "Add Google login to the web client", "running", {
     latest_dispatch: {
       id: "dsp_run",
@@ -134,7 +146,20 @@ const asked = {
   status: "open",
   created_at: ago(120),
 }
-const busy = { runs: [workRun], tasks: workTasks, questions: [asked] }
+// A Run of the same chat that finished an hour ago: its worker still lists, done, and opens the ended Run's strip.
+const oldRun = {
+  ...workRun,
+  id: "run_old",
+  objective: "Clean the old logs",
+  status: "finished",
+  updated_at: ago(3600),
+}
+const oldTask = {
+  ...workTask("tsk_old", 1, "Clean the old logs", "succeeded"),
+  run_id: oldRun.id,
+  updated_at: ago(3600),
+}
+const busy = { runs: [workRun, oldRun], tasks: [...workTasks, oldTask], questions: [asked] }
 const idle = { runs: [], tasks: [], questions: [] }
 
 // fakeServer answers as the control plane; the Bots' order and departments are kept across reloads, and every order
@@ -543,7 +568,7 @@ test("a Bot's row unfolds to what its workers do", async ({ page }) => {
   await openMenu(page)
 
   const fold = bots(page).getByRole("button", {
-    name: "Show the 4 workers of coordinator: 1 needs you, 1 running",
+    name: "Show the 5 workers of coordinator: 1 needs you, 1 running",
   })
   await expect(fold).toHaveAttribute("aria-expanded", "false")
   await expect(bots(page).getByRole("list", { name: "Workers of coordinator" })).toHaveCount(0)
@@ -557,7 +582,12 @@ test("a Bot's row unfolds to what its workers do", async ({ page }) => {
     /Add Google login to the web client.*Bash: go test \.\/internal\/auth\/\.\.\./,
     /Write the release notes.*Waiting: every machine that can run it is busy/,
     /Remove the old branches/,
+    /Clean the old logs/,
   ])
+  // The worker that asks says so, not the tool it ran before it asked.
+  await expect(
+    list.getByRole("link", { name: /^Open Task Pick the chart library/ }),
+  ).not.toContainText("Read: package.json")
   await expect(list).not.toContainText(/\d+m \d+s|Running \d/)
   expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(
     true,
@@ -570,9 +600,28 @@ test("a Bot's row unfolds to what its workers do", async ({ page }) => {
   await expect(panel).toBeVisible()
   await shot(page, "sidebar-workers-opened")
   await panel.getByRole("button", { name: "Close" }).click()
+  await expect(panel).toHaveCount(0)
   await expect(
     page.getByRole("list", { name: "Runs of this chat" }).getByRole("button", {
       name: /^Open Task Add Google login/,
+    }),
+  ).toBeVisible()
+  await shot(page, "sidebar-workers-strip")
+
+  // A worker of the Run that finished opens that Run's strip too.
+  await openMenu(page)
+  await bots(page)
+    .getByRole("list", { name: "Workers of coordinator" })
+    .getByRole("link", { name: /^Open Task Clean the old logs/ })
+    .click()
+  await expect(page).toHaveURL(/\/chats\/cht_2\?task=tsk_old$/)
+  await page
+    .getByRole("dialog", { name: "Clean the old logs" })
+    .getByRole("button", { name: "Close" })
+    .click()
+  await expect(
+    page.getByRole("list", { name: "Runs of this chat" }).getByRole("button", {
+      name: /^Open Task Clean the old logs/,
     }),
   ).toBeVisible()
 })
