@@ -43,10 +43,11 @@ var ompEfforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 // takes as the model's ladder over the one it would guess from the model's id (omp docs/models.md: a custom model's
 // `thinking` with `mode` and `efforts`; packages/catalog/src/compat/resolve.ts resolveThinkingPolicy, where an
 // explicit vocabulary is authoritative). A level omp has no name for (none) is left out. Empty for a model that does
-// not reason, one whose levels are not known, and one on Messages: omp reads a Claude model's mode, adaptive or budget,
-// from its generation (resolve.ts defaultThinkingMode), which one declared mode would override.
+// not reason or whose levels are not known. On Messages the mode is anthropic-adaptive, the mode omp resolves for
+// a Claude generation that serves effort natively (omp compat/rules/classes/anthropic.kdl revision >=4.7; resolve.ts
+// defaultThinkingMode), kept here so the declared ladder is not lost; without a known ladder omp guesses it.
 func ompThinking(g Gateway) string {
-	if !g.Reasoning || g.API == WireMessages {
+	if !g.Reasoning {
 		return ""
 	}
 
@@ -62,7 +63,12 @@ func ompThinking(g Gateway) string {
 		return ""
 	}
 
-	block := "        thinking:\n          mode: effort\n          efforts: [" + strings.Join(efforts, ", ") + "]\n"
+	mode := "effort"
+	if g.API == WireMessages {
+		mode = "anthropic-adaptive"
+	}
+
+	block := "        thinking:\n          mode: " + mode + "\n          efforts: [" + strings.Join(efforts, ", ") + "]\n"
 
 	// A medium launch on a ladder without medium (DeepSeek's and GLM's low, high, max) runs at high rather than omp's
 	// step down to low (owner, 2026-12-12): its clamp follows an effortMap entry to a served tier

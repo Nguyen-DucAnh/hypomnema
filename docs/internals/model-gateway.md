@@ -173,8 +173,10 @@ It is the sole reader and writer of the `gateway_*` tables and serves OpenAI-com
 - **A worker's effort ladder (issue #2661).** The node API puts the model's effort levels on the offer
   (`ModelEfforts`, `Service.WorkerEfforts`: the resolved attributes, else OpenCode's live list
   `capabilities.reasoning.effort`, else models.dev's OpenCode Go row). omp's `models.yml` declares them as
-  `thinking: {mode: effort, efforts}` (chat and Responses only; omp derives a Claude model's mode itself), with
-  `effortMap: {medium: high}` when the ladder has high but no medium (owner, 2026-12-12).
+  `thinking: {mode: effort, efforts}` on chat/Responses and `{mode: anthropic-adaptive, efforts}` on Messages,
+  in both cases only when the ladder is known, with `effortMap: {medium: high}` when the ladder has high but no
+  medium (owner, 2026-12-12). The Messages mode is the one omp resolves for a Claude generation serving effort
+  natively (omp `anthropic.kdl`, revision >=4.7); without a declared ladder it is left to omp's own derivation.
 - **Thinking Claude dropped (issue #2528).** `gateway_usage.thinking_dropped` (nullable, no backfill) counts the
   `thinking_dropped` entries of a Claude chat answer's `input_transformations`: 0 when Claude read the whole history,
   NULL when the answer named none (another vendor, the Messages route).
