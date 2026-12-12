@@ -2,7 +2,6 @@ package agentconfig_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -71,8 +70,8 @@ func TestOmpWireRunsMediumAtHighOnALadderWithoutIt(t *testing.T) {
 		dir := t.TempDir()
 		agent := filepath.Join(dir, "agent")
 		work := filepath.Join(dir, "work")
-		require.NoError(t, os.MkdirAll(agent, 0o755))
-		require.NoError(t, os.MkdirAll(work, 0o755))
+		require.NoError(t, os.MkdirAll(agent, 0o750))
+		require.NoError(t, os.MkdirAll(work, 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(agent, "models.yml"), []byte(models), 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(agent, "config.yml"),
 			[]byte("web_search:\n  enabled: false\ngenerate_image:\n  enabled: false\n"), 0o600))
@@ -81,7 +80,7 @@ func TestOmpWireRunsMediumAtHighOnALadderWithoutIt(t *testing.T) {
 		bodies = nil
 		mu.Unlock()
 
-		cmd := exec.CommandContext(t.Context(), cli, "-p", "say ok",
+		cmd := exec.CommandContext(t.Context(), cli, "-p", "say ok", //nolint:gosec // cli is the operator-named omp binary
 			"--model", "hypomnema/deepseek-v4.1-flash-free", "--thinking", "medium",
 			"--offline", "--no-skills", "--no-extensions", "--no-rules", "--no-context-files", "--no-title")
 		cmd.Dir = work
@@ -116,8 +115,7 @@ func TestOmpWireRunsMediumAtHighOnALadderWithoutIt(t *testing.T) {
 	}
 
 	run(t, agentconfig.OmpModels(gateway()))
-	assert.Equal(t, "high", turn(t)["reasoning_effort"],
-		fmt.Sprintf("the turn body after the effortMap (tools present): %v", turn(t)))
+	assert.Equal(t, "high", turn(t)["reasoning_effort"], "the turn body with the effortMap")
 
 	run(t, strings.Replace(agentconfig.OmpModels(gateway()), "          effortMap: {medium: high}\n", "", 1))
 	assert.Equal(t, "low", turn(t)["reasoning_effort"],
