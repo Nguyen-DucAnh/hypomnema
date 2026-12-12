@@ -43,8 +43,14 @@ export type DockedWork = {
 
 // useDockedWork reads the chat's open Runs with their Tasks and the open questions to the owner, and keeps which
 // strips are open. wakes is how many wake-up rows the chat holds: a new one reads the Runs again at once. waiting
-// is how many Approval cards wait above the composer, to decide which strips start open.
-export function useDockedWork(chatId: string, wakes: number, waiting: number): DockedWork {
+// is how many Approval cards wait above the composer, to decide which strips start open. focusTask is the Task open
+// in the URL, as a worker's row in the sidebar opens it (issue #2674): its Run's strip opens and comes into view.
+export function useDockedWork(
+  chatId: string,
+  wakes: number,
+  waiting: number,
+  focusTask?: string,
+): DockedWork {
   const queryClient = useQueryClient()
   const { live } = useLiveConnection()
   const runInterval = live ? runsEveryLive : runsEvery
@@ -114,6 +120,18 @@ export function useDockedWork(chatId: string, wakes: number, waiting: number): D
       .getElementById(dockId(chatId, focus.runId))
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }, [drawn, focus, chatId])
+
+  // The strip of the Task open in the URL opens once its Run is read, once for each Task opened.
+  const focusRun = focusTask
+    ? runs.find((r) => r.tasks.some((t) => t.id === focusTask))?.id
+    : undefined
+  const [focused, setFocused] = useState<string>()
+  if (focusTask && focusRun && focused !== focusTask) {
+    setFocused(focusTask)
+    setListOpen(true)
+    setOpenState((o) => ({ ...o, [focusRun]: true }))
+    setFocus({ runId: focusRun })
+  }
 
   return {
     runs,

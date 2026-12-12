@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { useState } from "react"
 
 import "@/api/client"
@@ -100,7 +100,19 @@ export function ChatBody({
   ])
   // What waits above the composer: the Approvals, the questions of this chat's Runs and the Runs themselves.
   const approvals = usePending({ chatId })
-  const work = useDockedWork(chatId, wakeCount(view.messages), approvals.data?.length ?? 0)
+  // The Task open in the URL, whose Run's strip opens (issue #2674).
+  const openTask = useRouterState({
+    select: (s) => {
+      const task = (s.location.search as Record<string, unknown>).task
+      return typeof task === "string" ? task : undefined
+    },
+  })
+  const work = useDockedWork(
+    chatId,
+    wakeCount(view.messages),
+    approvals.data?.length ?? 0,
+    openTask,
+  )
   const requests = usePendingConnectionRequests(chatId)
   // Something here waits on the owner: where notifications are offered once (issue #1047).
   const waiting =
