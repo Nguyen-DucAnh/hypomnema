@@ -2,6 +2,8 @@ package agentconfig
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // OmpModels is omp's models.yml naming the gateway as the provider ProviderID with one model (omp docs/models.md):
@@ -30,8 +32,53 @@ func OmpModels(g Gateway) string {
         reasoning: %t
         contextWindow: %d
         maxTokens: %d
-`, ProviderID, quoteYAML(base), quoteYAML(g.Key), api, quoteYAML(g.Model), quoteYAML(g.Model), g.Reasoning,
-		g.window(), g.output())
+%s`, ProviderID, quoteYAML(base), quoteYAML(g.Key), api, quoteYAML(g.Model), quoteYAML(g.Model), g.Reasoning,
+		g.window(), g.output(), ompThinking(g))
+}
+
+// ompEfforts are omp's effort levels, in its order (omp docs/models.md, "Reasoning / thinking").
+var ompEfforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+// ompThinking is the model's thinking block (issue #2661): its effort levels as the gateway knows them, which omp
+// takes as the model's ladder over the one it would guess from the model's id (omp docs/models.md: a custom model's
+// `thinking` with `mode` and `efforts`; packages/catalog/src/compat/resolve.ts resolveThinkingPolicy, where an
+// explicit vocabulary is authoritative). A level omp has no name for (none) is left out. Empty for a model that does
+// not reason or whose levels are not known. On Messages the mode is anthropic-adaptive, the mode omp resolves for
+// a Claude generation that serves effort natively (omp compat/rules/classes/anthropic.kdl revision >=4.7; resolve.ts
+// defaultThinkingMode), kept here so the declared ladder is not lost; without a known ladder omp guesses it.
+func ompThinking(g Gateway) string {
+	if !g.Reasoning {
+		return ""
+	}
+
+	var efforts []string
+
+	for _, e := range ompEfforts {
+		if slices.Contains(g.Efforts, e) {
+			efforts = append(efforts, e)
+		}
+	}
+
+	if len(efforts) == 0 {
+		return ""
+	}
+
+	mode := "effort"
+	if g.API == WireMessages {
+		mode = "anthropic-adaptive"
+	}
+
+	block := "        thinking:\n          mode: " + mode + "\n          efforts: [" + strings.Join(efforts, ", ") + "]\n"
+
+	// A medium launch on a ladder without medium (DeepSeek's and GLM's low, high, max) runs at high rather than omp's
+	// step down to low (owner, 2026-12-12): its clamp follows an effortMap entry to a served tier
+	// (packages/catalog/src/model-thinking.ts clampThinkingLevelForModel), as omp's catalog maps one
+	// (compat/resolve.ts effortAliases, `medium "high"` on a low/high/max ladder).
+	if !slices.Contains(efforts, "medium") && slices.Contains(efforts, "high") {
+		block += "          effortMap: {medium: high}\n"
+	}
+
+	return block
 }
 
 // OmpModel is how omp names the model of OmpModels on its command line and in its /model picker.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/kl3inIT/hypomnema/internal/controlplane/modelgateway/claude"
 	"github.com/kl3inIT/hypomnema/internal/controlplane/modelgateway/prices"
 )
 
@@ -36,6 +37,85 @@ func requestEffort(raw []byte) string {
 	}
 
 	return ""
+}
+
+// messagesEffort is requestEffort for a Messages body, which without output_config.effort gives its effort by its
+// thinking (issue #2661), as the translator reads it (claude.chatEffort): a budget's level, and high for adaptive
+// thinking, Anthropic's default effort.
+func messagesEffort(raw []byte) string {
+	if effort := requestEffort(raw); effort != "" {
+		return effort
+	}
+
+	var body struct {
+		Thinking struct {
+			Type   string `json:"type"`
+			Budget int    `json:"budget_tokens"`
+		} `json:"thinking"`
+	}
+
+	if json.Unmarshal(raw, &body) != nil {
+		return ""
+	}
+
+	switch body.Thinking.Type {
+	case "enabled":
+		return claude.BudgetLevel(body.Thinking.Budget)
+	case "adaptive":
+		return "high"
+	default:
+		return ""
+	}
+}
+
+// RequestKind is what kind of request a usage row is (issue #2661).
+type RequestKind string
+
+// Request kinds.
+const (
+	// RequestTurn: an agent's turn, a client's request that may use its tools, or a worker's reported turn.
+	RequestTurn RequestKind = "turn"
+	// RequestSide: a client's request that offers no tools or bars them with tool_choice "none", such as a title
+	// or a compaction's summary (omp packages/agent/src/compaction/compaction.ts, Claude Code's /compact).
+	RequestSide RequestKind = "side"
+	// RequestInternal: the control plane's own call (Complete).
+	RequestInternal RequestKind = "internal"
+)
+
+// clientRequestKind is a client's request's kind by its body: a side request when it offers no tools or bars
+// them, else a turn. The same top-level tools and tool_choice sit on chat, Messages and Responses; a barred
+// choice is the string "none" (chat, Responses) or an object whose type is "none" (Messages). A forced choice
+// is still a turn, and a body that bars tools it does not offer stays side by the tools test alone.
+func clientRequestKind(raw []byte) RequestKind {
+	var body struct {
+		Tools      []json.RawMessage `json:"tools"`
+		ToolChoice json.RawMessage   `json:"tool_choice"`
+	}
+
+	if json.Unmarshal(raw, &body) != nil || len(body.Tools) == 0 || toolChoiceBarsTools(body.ToolChoice) {
+		return RequestSide
+	}
+
+	return RequestTurn
+}
+
+// toolChoiceBarsTools says whether a tool_choice bars every tool: "none" as a string, or a Messages object
+// {"type":"none"}. Case-insensitive and trimmed, as requestEffort reads its fields.
+func toolChoiceBarsTools(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+
+	var choice string
+	if json.Unmarshal(raw, &choice) == nil {
+		return strings.EqualFold(strings.TrimSpace(choice), "none")
+	}
+
+	var object struct {
+		Type string `json:"type"`
+	}
+
+	return json.Unmarshal(raw, &object) == nil && strings.EqualFold(strings.TrimSpace(object.Type), "none")
 }
 
 func nullableText(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
