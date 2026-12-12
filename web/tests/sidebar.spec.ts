@@ -624,4 +624,40 @@ test("a Bot's row unfolds to what its workers do", async ({ page }) => {
       name: /^Open Task Clean the old logs/,
     }),
   ).toBeVisible()
+  await shot(page, "sidebar-workers-ended")
+})
+
+// Scenario (issue #2674): a busy Bot has more workers than the list shows at once. It shows five at work and the two
+// newest done, "Show 4 more" adds the rest without hiding a row shown, and "Show fewer" goes back.
+test("a busy Bot's workers show a few at a time", async ({ page }) => {
+  const working = Array.from({ length: 8 }, (_, i) =>
+    workTask(`tsk_w${i}`, i + 1, `Port module ${i + 1} to the new API`, "running"),
+  )
+  const finished = Array.from({ length: 3 }, (_, i) =>
+    workTask(`tsk_d${i}`, 20 + i, `Delete old module ${i + 1}`, "succeeded"),
+  )
+  await fakeServer(page, chats, [held], {
+    runs: [workRun],
+    tasks: [...working, ...finished],
+    questions: [],
+  })
+  await page.goto("/chats/cht_5")
+  await openMenu(page)
+  await bots(page)
+    .getByRole("button", { name: /^Show the 11 workers of coordinator/ })
+    .click()
+  const list = bots(page).getByRole("list", { name: "Workers of coordinator" })
+  await expect(list.getByRole("link")).toHaveCount(7)
+  await expect(list.getByRole("link").nth(5)).toContainText("Delete old module 1")
+  await showList(page)
+  await shot(page, "sidebar-workers-more")
+
+  await bots(page).getByRole("button", { name: "Show 4 more" }).click()
+  await expect(list.getByRole("link")).toHaveCount(11)
+  await expect(list).toContainText("Delete old module 1")
+  await expect(list).toContainText("Delete old module 2")
+  await shot(page, "sidebar-workers-all")
+
+  await bots(page).getByRole("button", { name: "Show fewer" }).click()
+  await expect(list.getByRole("link")).toHaveCount(7)
 })

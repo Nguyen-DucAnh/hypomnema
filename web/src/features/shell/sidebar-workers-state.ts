@@ -84,7 +84,8 @@ export function workerState(card: Card): DockState {
   const stall = card.run.review_stall
   const held = stall?.waiting_for_owner === true && stall.task_id === card.task.id
   const state = taskState(card.task, card.question !== undefined || held)
-  if (card.column !== "you" || state.tone === "needs-you") return state
+  // A worker being stopped says so until the stop is done, though its question is still open meanwhile.
+  if (card.column !== "you" || state.tone === "needs-you" || state.icon === "stopping") return state
 
   return { ...state, word: "Needs you", tone: "needs-you" }
 }

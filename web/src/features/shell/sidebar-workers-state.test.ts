@@ -133,4 +133,18 @@ describe("a Bot's workers in the sidebar", () => {
     })
     expect(workerCounts(workers).needsYou).toBe(2)
   })
+
+  // Scenario (issue #2674, review of #2677): the owner stops a worker that asked him. Until the stop is done its
+  // question stays open, and the row says Stopping, not that it needs him.
+  test("a worker being stopped says Stopping while its question is open", () => {
+    const asking = run("run_ask", { bot: "coder", chat_id: "cht_a" })
+    const stopped = task("t_stop", asking.id, { status: "running", cancel_requested_at: at(5) })
+    const [card] =
+      workersByBot(boardCards(board([stopped], [asking]), [question("q_stop", stopped)])).get(
+        "coder",
+      ) ?? []
+
+    expect(card?.column).toBe("you")
+    expect(workerState(card!)).toMatchObject({ word: "Stopping", icon: "stopping" })
+  })
 })

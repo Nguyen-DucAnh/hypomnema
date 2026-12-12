@@ -6,6 +6,7 @@ import { StopTask } from "@/features/chat/docked-work"
 import { canStop, liveLine } from "@/features/chat/dock-state"
 import { waitingText } from "@/features/work/waiting"
 import type { Card } from "@/features/work/work-state"
+import { showSoloChat } from "@/features/workbench/solo-chat"
 import { taskTitle } from "@/lib/markdown-text"
 import { cn } from "@/lib/utils"
 
@@ -142,6 +143,7 @@ export function SidebarWorkers({
 // shows on hover, never on a touch screen, where the panel has it.
 function WorkerRow({ card }: { card: Card }) {
   const { task, run } = card
+  const chat = run.chat_id
   const state = workerState(card)
   const Icon = dockIcons[state.icon]
   const title = taskTitle(task, 120)
@@ -180,11 +182,13 @@ function WorkerRow({ card }: { card: Card }) {
 
   return (
     <li className="group/task flex min-w-0 items-start gap-0.5">
-      {run.chat_id ? (
+      {chat ? (
         <Link
           to="/chats/$chatId"
-          params={{ chatId: run.chat_id }}
+          params={{ chatId: chat }}
           search={{ task: task.id }}
+          // The Run's chat comes to the front of its page's tabs, so closing the panel shows it.
+          onClick={() => showSoloChat(chat)}
           aria-label={label}
           className={row}
         >
