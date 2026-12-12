@@ -50,6 +50,17 @@ func TestAUsageRowTellsATurnFromASideRequest(t *testing.T) {
 		{"messages without tools", "/v1/messages",
 			`{"model":"gpt","max_tokens":100,"messages":[{"role":"user","content":"summarize"}]}`,
 			modelgateway.RequestSide},
+		{"chat compaction keeps tools but bars them", "/v1/chat/completions",
+			`{"model":"gpt",` + tools + `"tool_choice":"none","messages":[{"role":"user","content":"handoff prompt"}]}`,
+			modelgateway.RequestSide},
+		{"messages compaction keeps tools but bars them", "/v1/messages",
+			`{"model":"gpt","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],` +
+				`"tool_choice":{"type":"none"},"messages":[{"role":"user","content":"handoff prompt"}]}`,
+			modelgateway.RequestSide},
+		{"chat turn with a forced tool", "/v1/chat/completions",
+			`{"model":"gpt",` + tools +
+				`"tool_choice":{"type":"function","function":{"name":"read"}},"messages":[{"role":"user","content":"hi"}]}`,
+			modelgateway.RequestTurn},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -70,6 +81,9 @@ func TestAUsageRowTellsATurnFromASideRequest(t *testing.T) {
 		{"responses with tools", `,"tools":[{"type":"function","name":"read","parameters":{"type":"object"}}]`,
 			modelgateway.RequestTurn},
 		{"responses without tools", ``, modelgateway.RequestSide},
+		{"responses compaction keeps tools but bars them",
+			`,"tools":[{"type":"function","name":"read","parameters":{"type":"object"}}],"tool_choice":"none"`,
+			modelgateway.RequestSide},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
